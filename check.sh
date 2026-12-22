@@ -529,6 +529,12 @@ check_prime() {
             "$(t "连不上 Prime Video" "Could not reach Prime Video")" "$evidence"
         return
     fi
+    if contains "$FETCH_BODY" 'unauthorized AI agent|automated access to Amazon'; then
+        set_result blocked "" \
+            "$(t "被 Amazon 风控拦截" "Stopped by Amazon bot protection")" \
+            "$evidence bot-protection"
+        return
+    fi
     local region restricted
     region=$(extract_first "$FETCH_BODY" '"currentTerritory":"\([A-Z][A-Z]\)"')
     restricted=$(extract_bool "$FETCH_BODY" isServiceRestricted)
