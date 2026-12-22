@@ -8,7 +8,7 @@ Check whether an exit IP can use Netflix, Disney+, YouTube Premium, Prime Video,
 
 ## 快速开始 / Quick start
 
-只需要 `curl`，Linux 和 macOS 都能跑。默认 IPv4、IPv6 分开测，哪个通测哪个。脚本直接在内存里运行，不会在机器上留文件。
+只需要 `curl`，在 Linux 上运行。默认 IPv4、IPv6 分开测，哪个通测哪个。脚本直接在内存里运行，不会在机器上留文件。
 
 ```bash
 # 默认检测（语言跟随系统）
