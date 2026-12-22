@@ -114,6 +114,11 @@ else
     PASS=$((PASS + 1)); printf 'ok   proxy credentials not shown\n'
 fi
 
+# --only tolerates spaces and case, --lang tolerates region suffixes
+out=$(MOCK_SCENARIO=all-unlocked UNLOCKCHECK_RETRY_DELAY=0 \
+    PATH="$BIN_DIR:$PATH" bash check.sh -4 --lang zh-CN --only 'Netflix, ChatGPT')
+assert_contains "only list with spaces and case" "已解锁" "$out"
+
 # Bad input is rejected
 if bash check.sh --only nosuchservice >/dev/null 2>&1; then
     FAIL=$((FAIL + 1)); printf 'FAIL unknown service accepted\n'
