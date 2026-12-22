@@ -11,7 +11,7 @@
 
 set -u
 
-VERSION="1.0.2"
+VERSION="1.0.3"
 UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
 # Disney+ web client credential. It ships in Disney's own web app and is the
@@ -839,8 +839,53 @@ family_label() {
     esac
 }
 
+# Short human-readable evidence for --verbose. No URLs, no probe internals;
+# the full evidence string stays in JSON output for issue reports.
+verbose_evidence() { # service status region evidence
+    local svc="$1" status="$2" region="$3" evidence="$4"
+    case "$svc:$status" in
+        netflix:unlocked)  t "非自制剧可用" "Licensed titles available" ;;
+        netflix:limited)   t "非自制剧不可用，自制剧可用" "Licensed titles unavailable, originals available" ;;
+        netflix:unsupported) t "自制剧也不可用" "Even originals unavailable" ;;
+        netflix:blocked)   t "Netflix 返回封锁页" "Netflix returned a block page" ;;
+        disney:unlocked)   t "接口确认 region=$region" "API confirms region=$region" ;;
+        disney:limited)    t "接口 region=$region，未正式开通" "API region=$region, not officially launched" ;;
+        disney:blocked)    t "接口拒绝 forbidden-location" "API rejected: forbidden-location" ;;
+        disney:unsupported) t "该地区未开通" "Not launched in this region" ;;
+        youtube:unlocked)  t "Premium 页面正常，地区 $region" "Premium page normal, region $region" ;;
+        youtube:unsupported)
+            if [ "$region" = "CN" ]; then
+                t "YouTube 识别为中国大陆" "YouTube sees this exit as mainland China"
+            else
+                t "该地区没有 Premium" "Premium not offered in this region"
+            fi ;;
+        prime:unlocked)    t "片库地区 $region" "Catalog region $region" ;;
+        prime:blocked)
+            case "$evidence" in
+                *bot-protection*) t "Amazon 风控拦截" "Stopped by Amazon bot protection" ;;
+                *) t "Prime Video 返回 403" "Prime Video returned 403" ;;
+            esac ;;
+        prime:unsupported) t "该地区未开通" "Not launched in this region" ;;
+        chatgpt:unlocked)  t "网页可用，地区 $region" "Web entry works, region $region" ;;
+        chatgpt:limited)   t "网页可用，App 入口受限" "Web works, app entry restricted" ;;
+        chatgpt:unsupported) t "OpenAI 不支持该地区" "OpenAI does not support this region" ;;
+        chatgpt:blocked)   t "风控拦截" "Stopped by a challenge" ;;
+        gemini:unlocked)   t "首页正常，地区 $region" "Normal homepage, region $region" ;;
+        gemini:unsupported) t "地区 $region 不支持" "Region $region not supported" ;;
+        gemini:blocked)    t "Gemini 返回 403" "Gemini returned 403" ;;
+        claude:unlocked)   t "首页正常" "Homepage loads normally" ;;
+        claude:unsupported) t "跳转地区不支持页" "Redirected to unavailable-region page" ;;
+        claude:blocked)    t "首页返回 403" "Homepage returned 403" ;;
+        muse:reachable)    t "地区 $region 已上线，网页可达" "Region $region launched, site loads" ;;
+        muse:unsupported)  t "地区 $region 未上线" "Region $region not launched" ;;
+        *:network_error)   t "连不上服务" "Could not reach the service" ;;
+        *:unknown)         t "探针结果不一致" "Probes disagree" ;;
+        *)                 printf '%s' "$evidence" ;;
+    esac
+}
+
 print_table() { # family
-    local fam="$1" i svc status region detail evidence color label
+    local fam="$1" i svc status region detail evidence color label suffix
     printf '\n%s%s%s  %s' "$C_BOLD" "$(family_label "$fam")" "$C_OFF" \
         "$(t "出口" "Exit")"
     if [ -n "$EXIT_IP" ]; then
@@ -859,16 +904,36 @@ print_table() { # family
         evidence=$(get_field R_EVIDENCE "$i")
         color=$(status_color "$status")
         label=$(status_label "$status")
-        if [ -n "$region" ]; then
-            printf '  %-16s %s%s (%s)%s  %s\n' \
-                "$(service_name "$svc")" "$color" "$label" "$region" "$C_OFF" \
-                "$detail"
-        else
-            printf '  %-16s %s%s%s  %s\n' \
-                "$(service_name "$svc")" "$color" "$label" "$C_OFF" "$detail"
-        fi
+        # One short line per service. Detail only where it adds information:
+        # limited and unknown always, blocked only for a challenge.
+        suffix=""
+        case "$status" in
+            reachable)
+                if [ -n "$region" ]; then
+                    suffix=" ($region$(t "，实验性" ", experimental"))"
+                else
+                    suffix=" ($(t "实验性" "experimental"))"
+                fi
+                ;;
+            limited|unknown)
+                [ -n "$region" ] && suffix=" ($region)"
+                [ -n "$detail" ] && suffix="$suffix $detail"
+                ;;
+            blocked)
+                case "$detail" in
+                    *风控*|*challenge*|*Challenge*)
+                        suffix=" ($(t "风控拦截" "challenge"))" ;;
+                esac
+                ;;
+            unlocked|unsupported)
+                [ -n "$region" ] && suffix=" ($region)"
+                ;;
+        esac
+        printf '  %-16s %s%s%s%s\n' \
+            "$(service_name "$svc")" "$color" "$label" "$suffix" "$C_OFF"
         if [ "$VERBOSE" -eq 1 ]; then
-            printf '  %-16s %s%s%s\n' "" "$C_GREY" "$evidence" "$C_OFF"
+            printf '  %-16s %s%s%s\n' "" "$C_GREY" \
+                "$(verbose_evidence "$svc" "$status" "$region" "$evidence")" "$C_OFF"
         fi
         i=$((i + 1))
     done
@@ -968,9 +1033,6 @@ main() {
     if [ "$JSON" -eq 1 ]; then
         printf '{"tool":"UnlockCheck","version":"%s","families":[%s]}\n' \
             "$VERSION" "$JSON_PARTS"
-    else
-        printf '\n%s\n' "$(t "说明：检测的是出口 IP 的地区与目录可用性，不含账号登录后的播放/使用资格。Muse 为实验性检测。" \
-            "Note: this checks exit-IP region and catalog availability, not account-level playback or sign-in eligibility. Muse is experimental.")"
     fi
 }
 

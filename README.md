@@ -8,38 +8,77 @@ Check whether an exit IP can use Netflix, Disney+, YouTube Premium, Prime Video,
 
 ## 快速开始 / Quick start
 
-```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/LoYuen/UnlockCheck/main/check.sh)
-```
+只需要 `curl`，Linux 和 macOS 都能跑。默认 IPv4、IPv6 分开测，哪个通测哪个。脚本直接在内存里运行，不会在机器上留文件。
 
-只需要 `curl`，Linux 和 macOS 都能跑。默认 IPv4、IPv6 分开测，哪个通测哪个。
+```bash
+# 默认检测（语言跟随系统）
+bash <(curl -fsSL https://raw.githubusercontent.com/LoYuen/UnlockCheck/main/check.sh)
+
+# 中文输出
+bash <(curl -fsSL https://raw.githubusercontent.com/LoYuen/UnlockCheck/main/check.sh) --lang zh
+
+# English output
+bash <(curl -fsSL https://raw.githubusercontent.com/LoYuen/UnlockCheck/main/check.sh) --lang en
+```
 
 输出示例：
 
 ```text
-UnlockCheck 1.0.2  流媒体与 AI 解锁检测
+UnlockCheck 1.0.3  流媒体与 AI 解锁检测
 
 IPv4  出口 203.0.113.10 (US)
-  Netflix          已解锁 (US)  非自制剧片库可访问
-  Disney+          已解锁 (US)  Disney+ 接口确认地区可用
-  YouTube Premium  已解锁 (US)  Premium 页面正常展示
-  Prime Video      已解锁 (US)  Prime Video 分配了地区片库
-  ChatGPT          已解锁 (US)  网页与 App 入口均可用
-  Gemini           已解锁 (US)  Gemini 页面确认可用
-  Claude           已解锁 (US)  Claude 页面正常打开（地区为出口 IP 地区）
-  Muse             网页可达 (US)  出口地区已上线，网页可达；账号地区仍以登录为准（实验性）
+  Netflix          已解锁 (US)
+  Disney+          已解锁 (US)
+  YouTube Premium  已解锁 (US)
+  Prime Video      已解锁 (US)
+  ChatGPT          已解锁 (US)
+  Gemini           已解锁 (US)
+  Claude           IP 被封 (风控拦截)
+  Muse             网页可达 (US，实验性)
 ```
 
-## 用法 / Usage
+## 全部命令 / All commands
+
+参数都加在同一条命令后面，可以组合：
 
 ```bash
-bash check.sh -4                          # 只测 IPv4
-bash check.sh -6                          # 只测 IPv6
-bash check.sh --only netflix,chatgpt      # 只测指定服务
-bash check.sh --verbose                   # 显示每个探针的判定证据
-bash check.sh --json                      # JSON 输出，方便脚本调用
-bash check.sh --proxy socks5h://127.0.0.1:1080   # 测代理节点出口
-bash check.sh --lang en                   # 英文输出
+# 只测 IPv4
+bash <(curl -fsSL https://raw.githubusercontent.com/LoYuen/UnlockCheck/main/check.sh) -4
+
+# 只测 IPv6
+bash <(curl -fsSL https://raw.githubusercontent.com/LoYuen/UnlockCheck/main/check.sh) -6
+
+# 只测指定服务（netflix disney youtube prime chatgpt gemini claude muse，逗号分隔）
+bash <(curl -fsSL https://raw.githubusercontent.com/LoYuen/UnlockCheck/main/check.sh) --only netflix,chatgpt
+
+# 显示判定证据（每项多一行，不含链接）
+bash <(curl -fsSL https://raw.githubusercontent.com/LoYuen/UnlockCheck/main/check.sh) --verbose
+
+# 中文 + 证据
+bash <(curl -fsSL https://raw.githubusercontent.com/LoYuen/UnlockCheck/main/check.sh) --lang zh --verbose
+
+# 测代理节点出口（端口换成你本地代理的，支持 socks5h/http）
+bash <(curl -fsSL https://raw.githubusercontent.com/LoYuen/UnlockCheck/main/check.sh) --proxy socks5h://127.0.0.1:1080
+
+# JSON 输出，方便脚本调用
+bash <(curl -fsSL https://raw.githubusercontent.com/LoYuen/UnlockCheck/main/check.sh) --json
+
+# 单个请求超时秒数（3-60，默认 10，网络差时调大）
+bash <(curl -fsSL https://raw.githubusercontent.com/LoYuen/UnlockCheck/main/check.sh) --timeout 20
+
+# 关闭颜色
+bash <(curl -fsSL https://raw.githubusercontent.com/LoYuen/UnlockCheck/main/check.sh) --no-color
+
+# 查看帮助 / 版本
+bash <(curl -fsSL https://raw.githubusercontent.com/LoYuen/UnlockCheck/main/check.sh) --help
+bash <(curl -fsSL https://raw.githubusercontent.com/LoYuen/UnlockCheck/main/check.sh) --version
+```
+
+想下载到本地反复用：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/LoYuen/UnlockCheck/main/check.sh -o check.sh
+bash check.sh --lang zh
 ```
 
 测机场/自建节点时用 `--proxy` 指向本地代理端口，测的就是节点出口。也可以开 TUN 或全局代理后直接跑。
