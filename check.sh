@@ -11,7 +11,7 @@
 
 set -u
 
-VERSION="1.0.0"
+VERSION="1.0.1"
 UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
 # Disney+ web client credential. It ships in Disney's own web app and is the
@@ -321,8 +321,9 @@ set_result() { # status region detail evidence
 }
 
 # --- Netflix ---------------------------------------------------------------
-# Two licensed (non-original) titles plus one Netflix original. A licensed
-# title page carrying og:video means the full catalog is open for this IP.
+# Two licensed (non-original) titles plus one Netflix original. A title page
+# is available when it carries og:video or "isAvailable":true (the original
+# probe title has no og:video even when it plays, so isAvailable matters).
 # Both licensed titles missing while the original opens means originals only.
 netflix_title() { # id -> sets NT_STATE NT_REGION NT_EV
     fetch "nf-$1" GET "https://www.netflix.com/title/$1"
@@ -330,14 +331,16 @@ netflix_title() { # id -> sets NT_STATE NT_REGION NT_EV
     if [ -z "$NT_REGION" ]; then
         NT_REGION=$(extract_first "$FETCH_BODY" '"id":"\([A-Z][A-Z]\)","countryName"')
     fi
+    local avail
+    avail=$(grep -oE '"isAvailable":(true|false)' "$FETCH_BODY" 2>/dev/null | head -n 1)
     if [ "$FETCH_EXIT" -ne 0 ] || [ "$FETCH_CODE" = "000" ]; then
         NT_STATE="network"; NT_EV=$(ev "title/$1" "network-error")
     elif [ "$FETCH_CODE" = "403" ] || contains "$FETCH_BODY" 'pardon the interruption|access denied'; then
         NT_STATE="blocked"; NT_EV=$(ev "title/$1" "blocked-page")
-    elif contains_fixed "$FETCH_BODY" 'og:video' && ! contains_fixed "$FETCH_BODY" 'Oh no!'; then
-        NT_STATE="available"; NT_EV=$(ev "title/$1" "og:video")
-    elif contains_fixed "$FETCH_BODY" 'Oh no!' || [ "$FETCH_CODE" = "404" ]; then
+    elif contains_fixed "$FETCH_BODY" 'Oh no!' || [ "$avail" = '"isAvailable":false' ] || [ "$FETCH_CODE" = "404" ]; then
         NT_STATE="unavailable"; NT_EV=$(ev "title/$1" "title-unavailable")
+    elif contains_fixed "$FETCH_BODY" 'og:video' || [ "$avail" = '"isAvailable":true' ]; then
+        NT_STATE="available"; NT_EV=$(ev "title/$1" "title-available")
     else
         NT_STATE="unknown"; NT_EV=$(ev "title/$1" "no-marker")
     fi
@@ -656,6 +659,30 @@ check_gemini() {
     if [ "$FETCH_CODE" = "403" ]; then
         set_result blocked "$region3" \
             "$(t "Gemini 返回 403" "Gemini returned 403")" "$evidence"
+        return
+    fi
+    if [ "$region3" = "CN" ]; then
+        # Google reports this exit as mainland China, where the Gemini web
+        # app is not offered, even when the page carries no explicit text.
+        set_result unsupported "$region3" \
+            "$(t "Google 将此出口识别为中国大陆" "Google sees this exit as mainland China")" \
+            "$evidence region=CN"
+        return
+    fi
+    # The availability flag is missing from some responses. The /app entry
+    # sometimes still carries it, so check there before giving up.
+    fetch gemini-app GET "https://gemini.google.com/app?hl=en"
+    evidence="$evidence; app HTTP $FETCH_CODE $(safe_url "$FETCH_URL")"
+    if [ "$FETCH_EXIT" -eq 0 ] && contains_fixed "$FETCH_BODY" '45631641,null,true'; then
+        set_result unlocked "$region3" \
+            "$(t "Gemini 页面确认可用" "Gemini page confirms availability")" \
+            "$evidence availability-flag"
+        return
+    fi
+    if [ "$FETCH_EXIT" -eq 0 ] && contains "$FETCH_BODY" "isn.t available in your country|not available in your country|isn.t currently supported in your country"; then
+        set_result unsupported "$region3" \
+            "$(t "Gemini 未在该地区提供服务" "Gemini is not offered in this region")" \
+            "$evidence not-available"
         return
     fi
     set_result unknown "$region3" \
