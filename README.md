@@ -24,7 +24,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/LoYuen/UnlockCheck/main/chec
 输出示例：
 
 ```text
-UnlockCheck 1.0.3  流媒体与 AI 解锁检测
+UnlockCheck 1.0.4  流媒体与 AI 解锁检测
 
 IPv4  出口 203.0.113.10 (US)
   Netflix          已解锁 (US)
@@ -81,7 +81,7 @@ curl -fsSL https://raw.githubusercontent.com/LoYuen/UnlockCheck/main/check.sh -o
 bash check.sh --lang zh
 ```
 
-测机场/自建节点时用 `--proxy` 指向本地代理端口，测的就是节点出口。也可以开 TUN 或全局代理后直接跑。
+测机场/自建节点时用 `--proxy` 指向本地代理端口，测的就是节点出口。也可以开 TUN 或全局代理后直接跑。环境变量里的 `http_proxy`/`https_proxy` 会被忽略，避免测错出口；要用代理就明确写 `--proxy`。
 
 ## 结果怎么读 / Reading the results
 
@@ -110,7 +110,7 @@ bash check.sh --lang zh
 
 - 检测的是**出口 IP 的地区和目录可用性**。账号所属地区、同户验证、DRM、设备限制不在检测范围内，登录后能不能播放/使用以账号为准。
 - 不做「原生 / DNS 解锁」猜测。靠 DNS 解析结果猜解锁方式误报太多，这里不报。
-- 服务改版可能让某个探针失效。失效时结果会变成「无法判定」，欢迎提 issue 附 `--verbose` 输出。
+- 服务改版可能让某个探针失效。失效时结果会变成「无法判定」，欢迎提 issue 附 `--json` 输出（里面有出口 IP，发之前可以打码）。
 
 ## 隐私 / Privacy
 

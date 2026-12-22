@@ -11,7 +11,7 @@
 
 set -u
 
-VERSION="1.0.3"
+VERSION="1.0.4"
 UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
 # Disney+ web client credential. It ships in Disney's own web app and is the
@@ -51,7 +51,7 @@ Options:
   --only <list>      Comma separated services:
                      netflix,disney,youtube,prime,chatgpt,gemini,claude,muse
   --json             Print JSON instead of a table
-  --verbose          Show the probe evidence behind every result
+  --verbose, -v      Show the probe evidence behind every result
   --timeout <sec>    Per-request timeout, 3-60 (default 10)
   --lang <zh|en>     Output language (default: from $LANG)
   --no-color         Disable colors
@@ -108,7 +108,8 @@ fi
 # Language
 if [ -n "$LANG_OPT" ]; then
     case "$LANG_OPT" in
-        zh|en) OUT_LANG="$LANG_OPT" ;;
+        zh*) OUT_LANG="zh" ;;
+        en*) OUT_LANG="en" ;;
         *) echo "--lang must be zh or en" >&2; exit 2 ;;
     esac
 else
@@ -126,6 +127,7 @@ else
     old_ifs="$IFS"; IFS=','
     for item in $ONLY; do
         IFS="$old_ifs"
+        item=$(printf '%s' "$item" | tr -d ' \t' | tr 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' 'abcdefghijklmnopqrstuvwxyz')
         case "$item" in
             netflix) svc="netflix" ;;
             disney|disneyplus|disney+) svc="disney" ;;
@@ -175,9 +177,11 @@ contains_fixed() { # file, fixed string (case-insensitive)
     grep -qiF "$2" "$1" 2>/dev/null
 }
 
-# extract_first <file> <regex with one capture group>
+# extract_first <file> <extended-regex with one capture group>
+# grep -o finds the first match; a plain sed substitution on a one-line
+# page would greedily skip to the last one.
 extract_first() {
-    sed -n "s/.*$2.*/\\1/p" "$1" 2>/dev/null | head -n 1
+    grep -oE "$2" "$1" 2>/dev/null | head -n 1 | sed -E "s/.*$2.*/\\1/"
 }
 
 # extract_bool <file> <json-key> -> true / false / ""
@@ -258,6 +262,10 @@ fetch_once() {
     fi
     if [ -n "$PROXY" ]; then
         set -- "$@" --proxy "$PROXY"
+    else
+        # Ignore http_proxy/https_proxy from the environment: the point is
+        # to measure this exit, and --proxy exists for the explicit case.
+        set -- "$@" --noproxy '*'
     fi
     if [ "$method" = "POST" ]; then
         set -- "$@" -X POST --data-raw "$data"
@@ -329,9 +337,9 @@ set_result() { # status region detail evidence
 # Both licensed titles missing while the original opens means originals only.
 netflix_title() { # id -> sets NT_STATE NT_REGION NT_EV
     fetch "nf-$1" GET "https://www.netflix.com/title/$1"
-    NT_REGION=$(extract_first "$FETCH_BODY" '"requestCountry":{[^}]*"id":"\([A-Z][A-Z]\)"')
+    NT_REGION=$(extract_first "$FETCH_BODY" '"requestCountry":\{[^}]*"id":"([A-Z][A-Z])"')
     if [ -z "$NT_REGION" ]; then
-        NT_REGION=$(extract_first "$FETCH_BODY" '"id":"\([A-Z][A-Z]\)","countryName"')
+        NT_REGION=$(extract_first "$FETCH_BODY" '"id":"([A-Z][A-Z])","countryName"')
     fi
     local avail
     avail=$(grep -oE '"isAvailable":(true|false)' "$FETCH_BODY" 2>/dev/null | head -n 1)
@@ -434,7 +442,7 @@ check_disney() {
         return
     fi
     local assertion
-    assertion=$(extract_first "$FETCH_BODY" '"assertion":"\([^"]*\)"')
+    assertion=$(extract_first "$FETCH_BODY" '"assertion":"([^"]*)"')
     if [ -z "$assertion" ]; then
         set_result unknown "$locale_region" \
             "$(t "设备接口返回异常" "Unexpected device endpoint response")" "$evidence"
@@ -471,7 +479,7 @@ check_disney() {
     fetch disney-graphql POST "https://disney.api.edge.bamgrid.com/graph/v1/device/graphql" \
         "$gql" "application/json" "$DISNEY_CLIENT_AUTH"
     local region supported
-    region=$(extract_first "$FETCH_BODY" '"countryCode":"\([A-Z][A-Z]\)"')
+    region=$(extract_first "$FETCH_BODY" '"countryCode":"([A-Z][A-Z])"')
     supported=$(extract_bool "$FETCH_BODY" inSupportedLocation)
     evidence="$evidence; graphql HTTP $FETCH_CODE region=${region:-?} supported=${supported:-?}"
     region="${region:-$locale_region}"
@@ -503,12 +511,12 @@ check_youtube() {
         return
     fi
     local region
-    region=$(extract_first "$FETCH_BODY" '"INNERTUBE_CONTEXT_GL":"\([A-Z][A-Z]\)"')
+    region=$(extract_first "$FETCH_BODY" '"INNERTUBE_CONTEXT_GL":"([A-Z][A-Z])"')
     if [ -z "$region" ]; then
-        region=$(extract_first "$FETCH_BODY" '"contentRegion":"\([A-Z][A-Z]\)"')
+        region=$(extract_first "$FETCH_BODY" '"contentRegion":"([A-Z][A-Z])"')
     fi
     if [ -z "$region" ]; then
-        region=$(extract_first "$FETCH_BODY" '"countryCode":"\([A-Z][A-Z]\)"')
+        region=$(extract_first "$FETCH_BODY" '"countryCode":"([A-Z][A-Z])"')
     fi
     if contains "$FETCH_BODY" 'Premium is not available in your country|not available in your country'; then
         set_result unsupported "$region" \
@@ -541,7 +549,7 @@ check_prime() {
         return
     fi
     local region restricted
-    region=$(extract_first "$FETCH_BODY" '"currentTerritory":"\([A-Z][A-Z]\)"')
+    region=$(extract_first "$FETCH_BODY" '"currentTerritory":"([A-Z][A-Z])"')
     restricted=$(extract_bool "$FETCH_BODY" isServiceRestricted)
     if [ "$restricted" = "true" ] \
         || { [ -z "$region" ] && contains "$FETCH_BODY" 'not available in your (country|region)|service is not available'; }; then
@@ -624,7 +632,7 @@ check_chatgpt() {
                 "$evidence disallowed-isp"
         else
             set_result unlocked "$region" \
-                "$(t "网页与 App 入口均可用" "Web and app entries both work")" "$evidence"
+                "$(t "网页入口可用" "Web entry works")" "$evidence"
         fi
         return
     fi
@@ -647,7 +655,7 @@ check_gemini() {
         return
     fi
     local region3
-    region3=$(extract_first "$FETCH_BODY" ',2,1,200,"\([A-Z][A-Z][A-Z]\)"')
+    region3=$(extract_first "$FETCH_BODY" ',2,1,200,"([A-Z][A-Z][A-Z])"')
     region3=$(alpha3_to_alpha2 "$region3")
     if contains "$FETCH_BODY" "isn.t available in your country|not available in your country|isn.t currently supported in your country"; then
         set_result unsupported "$region3" \
@@ -985,10 +993,31 @@ run_family() { # family ("" means proxy exit / default route)
     fi
     ANY_FAMILY=1
     RESULT_COUNT=0
-    local svc
+    local svc result_file
+    # Services are independent; run them in parallel and collect the
+    # results in the fixed display order.
     for svc in $SERVICES; do
-        RES_STATUS="unknown"; RES_REGION=""; RES_DETAIL=""; RES_EVIDENCE=""
-        run_checker "$svc"
+        (
+            RES_STATUS="unknown"; RES_REGION=""; RES_DETAIL=""; RES_EVIDENCE=""
+            run_checker "$svc"
+            printf '%s\n%s\n%s\n%s\n' \
+                "$RES_STATUS" "$RES_REGION" "$RES_DETAIL" "$RES_EVIDENCE" \
+                > "$TMPDIR_WORK/result-$CURRENT_FAMILY-$svc.txt"
+        ) &
+    done
+    wait
+    for svc in $SERVICES; do
+        result_file="$TMPDIR_WORK/result-$CURRENT_FAMILY-$svc.txt"
+        RES_STATUS="unknown"; RES_REGION=""
+        RES_DETAIL="$(t "探针结果不一致" "Probes disagree")"; RES_EVIDENCE=""
+        if [ -f "$result_file" ]; then
+            {
+                IFS= read -r RES_STATUS
+                IFS= read -r RES_REGION
+                IFS= read -r RES_DETAIL
+                IFS= read -r RES_EVIDENCE
+            } < "$result_file"
+        fi
         record_result "$svc"
     done
     if [ "$JSON" -eq 1 ]; then
