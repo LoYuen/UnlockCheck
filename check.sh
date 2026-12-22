@@ -11,7 +11,7 @@
 
 set -u
 
-VERSION="1.0.1"
+VERSION="1.0.2"
 UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
 # Disney+ web client credential. It ships in Disney's own web app and is the
@@ -306,6 +306,8 @@ alpha3_to_alpha2() {
         ISR) echo IL ;; ARE) echo AE ;; SAU) echo SA ;; QAT) echo QA ;;
         KWT) echo KW ;; IDN) echo ID ;; MYS) echo MY ;; THA) echo TH ;;
         VNM) echo VN ;; PHL) echo PH ;; RUS) echo RU ;; UKR) echo UA ;;
+        AFG) echo AF ;; BLR) echo BY ;; CUB) echo CU ;; IRN) echo IR ;;
+        PRK) echo KP ;; SYR) echo SY ;;
         *) echo "$1" ;;
     esac
 }
@@ -631,10 +633,13 @@ check_chatgpt() {
 }
 
 # --- Gemini ----------------------------------------------------------------
-# The Gemini page embeds an availability flag and the country it sees.
-# Without that flag the result stays unknown rather than guessed.
+# The Gemini page embeds an availability flag and the country it sees. The
+# flag is missing from some responses (verified 2026-12-22), so when it is
+# absent the fallback is the reported country plus a normal landing page:
+# the web app is offered almost everywhere except a short list of countries.
 check_gemini() {
     fetch gemini-home GET "https://gemini.google.com/"
+    local home_body="$FETCH_BODY"
     local evidence="home HTTP $FETCH_CODE $(safe_url "$FETCH_URL")"
     if [ "$FETCH_EXIT" -ne 0 ] || [ "$FETCH_CODE" = "000" ]; then
         set_result network_error "" \
@@ -661,14 +666,16 @@ check_gemini() {
             "$(t "Gemini 返回 403" "Gemini returned 403")" "$evidence"
         return
     fi
-    if [ "$region3" = "CN" ]; then
-        # Google reports this exit as mainland China, where the Gemini web
-        # app is not offered, even when the page carries no explicit text.
-        set_result unsupported "$region3" \
-            "$(t "Google 将此出口识别为中国大陆" "Google sees this exit as mainland China")" \
-            "$evidence region=CN"
-        return
-    fi
+    case "$region3" in
+        CN|AF|BY|CU|IR|KP|RU|SY)
+            # Countries where the Gemini web app is not offered to personal
+            # accounts, even when the page carries no explicit text.
+            set_result unsupported "$region3" \
+                "$(t "Gemini 未在该地区提供服务" "Gemini is not offered in this region")" \
+                "$evidence region=$region3"
+            return
+            ;;
+    esac
     # The availability flag is missing from some responses. The /app entry
     # sometimes still carries it, so check there before giving up.
     fetch gemini-app GET "https://gemini.google.com/app?hl=en"
@@ -683,6 +690,12 @@ check_gemini() {
         set_result unsupported "$region3" \
             "$(t "Gemini 未在该地区提供服务" "Gemini is not offered in this region")" \
             "$evidence not-available"
+        return
+    fi
+    if [ -n "$region3" ] && { contains_fixed "$home_body" 'Meet Gemini' || contains_fixed "$FETCH_BODY" 'Meet Gemini'; }; then
+        set_result unlocked "$region3" \
+            "$(t "Gemini 页面正常，地区在支持范围" "Normal Gemini page, region is supported")" \
+            "$evidence region=$region3 landing-page"
         return
     fi
     set_result unknown "$region3" \

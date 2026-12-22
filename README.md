@@ -17,7 +17,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/LoYuen/UnlockCheck/main/chec
 输出示例：
 
 ```text
-UnlockCheck 1.0.1  流媒体与 AI 解锁检测
+UnlockCheck 1.0.2  流媒体与 AI 解锁检测
 
 IPv4  出口 203.0.113.10 (US)
   Netflix          已解锁 (US)  非自制剧片库可访问
@@ -63,7 +63,7 @@ bash check.sh --lang en                   # 英文输出
 - **YouTube Premium**：Premium 页面里的地区代码和「该地区不可用」标记。
 - **Prime Video**：首页分配的 `currentTerritory` 和 `isServiceRestricted` 标记。
 - **ChatGPT**：网页入口、iOS 入口的地区/ISP 判定、Cloudflare trace 地区，三者对照。
-- **Gemini**：页面内嵌的可用标记和国家代码。首页标记缺失时再查 /app 入口；Google 识别为中国大陆直接报地区不支持；仍无标记才报无法判定。
+- **Gemini**：页面内嵌的可用标记和国家代码。标记缺失时再查 /app 入口，并按 Google 识别的国家判定：不在支持名单的国家报地区不支持，正常首页加支持地区报已解锁。
 - **Claude**：不支持地区会跳到 Anthropic 的 unavailable 页面。Claude 不返回地区，显示的是出口 IP 地区。
 - **Muse**（实验性）：muse.ai 几乎任何地区都能打开，真正的门槛是登录时账号的地区。所以这里只报告出口地区是否在已上线名单（2026-12-22 核对）以及网页是否可达，不能代替登录验证。
 
