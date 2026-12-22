@@ -84,9 +84,14 @@ assert_contains "table shows unlocked" "已解锁" "$out"
 assert_contains "table shows Netflix region" "US" "$out"
 assert_contains "table lists all 8 services" "Muse" "$out"
 
-# Verbose evidence
-out=$(run_check all-unlocked --only netflix --verbose)
-assert_contains "verbose shows probe evidence" "title-available" "$out"
+# Verbose evidence is short and carries no URLs
+out=$(run_check all-unlocked --verbose)
+assert_contains "verbose shows probe evidence" "非自制剧可用" "$out"
+if printf '%s' "$out" | grep -q 'http'; then
+    FAIL=$((FAIL + 1)); printf 'FAIL verbose output contains a URL\n     %s\n' "$out"
+else
+    PASS=$((PASS + 1)); printf 'ok   verbose output has no URLs\n'
+fi
 
 # JSON is valid JSON
 out=$(run_check all-unlocked --json)
