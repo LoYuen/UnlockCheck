@@ -61,6 +61,7 @@ assert_status disney-soon disney limited
 assert_status yt-unavailable youtube unsupported
 assert_status yt-cn youtube unsupported
 assert_status prime-restricted prime unsupported
+assert_status prime-blocked prime blocked
 
 # AI branches
 assert_status chatgpt-unsupported chatgpt unsupported

@@ -97,6 +97,8 @@ case "$url" in
         case "$scenario" in
             prime-restricted)
                 body='<html>{"isServiceRestricted":true}</html>' ;;
+            prime-blocked)
+                body='<html>Continued access by an unauthorized AI agent violates Amazon Conditions of Use</html>' ;;
             *)
                 body='<html>{"currentTerritory":"US","isServiceRestricted":false}</html>' ;;
         esac
