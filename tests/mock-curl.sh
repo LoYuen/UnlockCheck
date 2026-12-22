@@ -130,6 +130,10 @@ case "$url" in
                 body='<html>Gemini</html>' ;;
             gemini-cn)
                 body='<html>Gemini ,2,1,200,"CHN"</html>' ;;
+            gemini-ru)
+                body='<html>Meet Gemini ,2,1,200,"RUS"</html>' ;;
+            gemini-landing)
+                body='<html><title>Google Gemini</title>Meet Gemini ,2,1,200,"USA"</html>' ;;
             gemini-app-flag)
                 case "$url" in
                     */app*) body='<html>45631641,null,true ,2,1,200,"USA"</html>' ;;

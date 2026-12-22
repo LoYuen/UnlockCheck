@@ -71,6 +71,8 @@ assert_status gemini-unavailable gemini unsupported
 assert_status gemini-unknown gemini unknown
 assert_status gemini-cn gemini unsupported
 assert_status gemini-app-flag gemini unlocked
+assert_status gemini-landing gemini unlocked
+assert_status gemini-ru gemini unsupported
 assert_status claude-unavailable claude unsupported
 assert_status claude-challenge claude blocked
 assert_status muse-unsupported muse unsupported
