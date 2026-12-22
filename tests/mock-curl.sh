@@ -36,7 +36,7 @@ case "$url" in
     *netflix.com/title/81280792*|*netflix.com/title/70143836*)
         case "$scenario" in
             nf-originals|nf-unsupported)
-                body='<html>Oh no! {"requestCountry":{"id":"US","countryName":"United States"}}</html>' ;;
+                body='<html>Oh no! {"isAvailable":false,"requestCountry":{"id":"US","countryName":"United States"}}</html>' ;;
             nf-blocked)
                 code="403"; body='<html>Pardon the interruption</html>' ;;
             nf-network)
@@ -48,9 +48,10 @@ case "$url" in
     *netflix.com/title/80018499*)
         case "$scenario" in
             nf-unsupported)
-                body='<html>Oh no! {"requestCountry":{"id":"CN","countryName":"China"}}</html>' ;;
+                body='<html>Oh no! {"isAvailable":false,"requestCountry":{"id":"CN","countryName":"China"}}</html>' ;;
             *)
-                body='<html><meta property="og:video">{"requestCountry":{"id":"US","countryName":"United States"}}</html>' ;;
+                # Real original probe page: no og:video, isAvailable only.
+                body='<html>{"isAvailable":true,"requestCountry":{"id":"US","countryName":"United States"}}</html>' ;;
         esac
         ;;
     *disneyplus.com*)
@@ -127,6 +128,13 @@ case "$url" in
                 body="<html>Gemini isn't available in your country</html>" ;;
             gemini-unknown)
                 body='<html>Gemini</html>' ;;
+            gemini-cn)
+                body='<html>Gemini ,2,1,200,"CHN"</html>' ;;
+            gemini-app-flag)
+                case "$url" in
+                    */app*) body='<html>45631641,null,true ,2,1,200,"USA"</html>' ;;
+                    *) body='<html>Gemini ,2,1,200,"USA"</html>' ;;
+                esac ;;
             *)
                 body='<html>45631641,null,true ,2,1,200,"USA"</html>' ;;
         esac

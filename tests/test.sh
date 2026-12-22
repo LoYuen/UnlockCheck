@@ -69,6 +69,8 @@ assert_status chatgpt-webonly chatgpt limited
 assert_status chatgpt-appblocked chatgpt limited
 assert_status gemini-unavailable gemini unsupported
 assert_status gemini-unknown gemini unknown
+assert_status gemini-cn gemini unsupported
+assert_status gemini-app-flag gemini unlocked
 assert_status claude-unavailable claude unsupported
 assert_status claude-challenge claude blocked
 assert_status muse-unsupported muse unsupported
@@ -82,7 +84,7 @@ assert_contains "table lists all 8 services" "Muse" "$out"
 
 # Verbose evidence
 out=$(run_check all-unlocked --only netflix --verbose)
-assert_contains "verbose shows probe evidence" "og:video" "$out"
+assert_contains "verbose shows probe evidence" "title-available" "$out"
 
 # JSON is valid JSON
 out=$(run_check all-unlocked --json)
