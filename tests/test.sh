@@ -63,6 +63,7 @@ assert_status yt-cn youtube unsupported
 assert_status yt-us-default youtube unsupported
 assert_status prime-restricted prime unsupported
 assert_status prime-blocked prime challenge
+assert_status prime-403 prime challenge
 
 # AI branches
 assert_status chatgpt-unsupported chatgpt unsupported
@@ -76,6 +77,8 @@ assert_status gemini-landing gemini unlocked
 assert_status gemini-ru gemini unsupported
 assert_status claude-unavailable claude unsupported
 assert_status claude-challenge claude challenge
+assert_status gemini-403 gemini challenge
+assert_status muse-challenge muse challenge
 assert_status muse-unsupported muse unsupported
 
 # Table output and region display
@@ -125,6 +128,16 @@ if bash check.sh --only nosuchservice >/dev/null 2>&1; then
     FAIL=$((FAIL + 1)); printf 'FAIL unknown service accepted\n'
 else
     PASS=$((PASS + 1)); printf 'ok   unknown service rejected\n'
+fi
+if bash check.sh --only '' >/dev/null 2>&1; then
+    FAIL=$((FAIL + 1)); printf 'FAIL empty --only accepted\n'
+else
+    PASS=$((PASS + 1)); printf 'ok   empty --only rejected\n'
+fi
+if bash check.sh --proxy= >/dev/null 2>&1; then
+    FAIL=$((FAIL + 1)); printf 'FAIL empty --proxy accepted\n'
+else
+    PASS=$((PASS + 1)); printf 'ok   empty --proxy rejected\n'
 fi
 if bash check.sh --timeout 999 >/dev/null 2>&1; then
     FAIL=$((FAIL + 1)); printf 'FAIL bad timeout accepted\n'

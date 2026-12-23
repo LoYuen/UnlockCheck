@@ -104,6 +104,8 @@ case "$url" in
                 body='<html>{"isServiceRestricted":true}</html>' ;;
             prime-blocked)
                 body='<html>Continued access by an unauthorized AI agent violates Amazon Conditions of Use</html>' ;;
+            prime-403)
+                code="403"; body='<html>Forbidden</html>' ;;
             *)
                 body='<html>{"currentTerritory":"US","isServiceRestricted":false}</html>' ;;
         esac
@@ -128,6 +130,8 @@ case "$url" in
         ;;
     *gemini.google.com*)
         case "$scenario" in
+            gemini-403)
+                code="403"; body='<html>Forbidden ,2,1,200,"USA"</html>' ;;
             gemini-unavailable)
                 body="<html>Gemini isn't available in your country</html>" ;;
             gemini-unknown)
@@ -159,7 +163,10 @@ case "$url" in
         esac
         ;;
     *muse.ai*)
-        body='<html>Muse by Meta</html>'
+        case "$scenario" in
+            muse-challenge) code="403"; body='<html>Just a moment...</html>' ;;
+            *) body='<html>Muse by Meta</html>' ;;
+        esac
         ;;
     *)
         code="404"; body="mock: unhandled $url"
