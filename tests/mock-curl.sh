@@ -26,6 +26,8 @@ case "$url" in
     *cloudflare.com/cdn-cgi/trace*)
         if [ "$scenario" = "muse-unsupported" ]; then
             body=$(printf 'ip=203.0.113.10\nloc=CN\n')
+        elif [ "$scenario" = "yt-us-default" ]; then
+            body=$(printf 'ip=203.0.113.10\nloc=MY\n')
         else
             body=$(printf 'ip=203.0.113.10\nloc=US\n')
         fi
@@ -88,6 +90,8 @@ case "$url" in
         case "$scenario" in
             yt-unavailable)
                 body='<html>{"INNERTUBE_CONTEXT_GL":"XX"} Premium is not available in your country</html>' ;;
+            yt-us-default)
+                body='<html>{"INNERTUBE_CONTEXT_GL":"US"} Premium is not available in your country</html>' ;;
             yt-cn)
                 body='<html>www.google.cn</html>' ;;
             *)

@@ -60,8 +60,9 @@ assert_status disney-soon disney limited
 # YouTube / Prime branches
 assert_status yt-unavailable youtube unsupported
 assert_status yt-cn youtube unsupported
+assert_status yt-us-default youtube unsupported
 assert_status prime-restricted prime unsupported
-assert_status prime-blocked prime blocked
+assert_status prime-blocked prime challenge
 
 # AI branches
 assert_status chatgpt-unsupported chatgpt unsupported
@@ -74,7 +75,7 @@ assert_status gemini-app-flag gemini unlocked
 assert_status gemini-landing gemini unlocked
 assert_status gemini-ru gemini unsupported
 assert_status claude-unavailable claude unsupported
-assert_status claude-challenge claude blocked
+assert_status claude-challenge claude challenge
 assert_status muse-unsupported muse unsupported
 
 # Table output and region display
