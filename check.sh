@@ -75,8 +75,8 @@ while [ $# -gt 0 ]; do
         --proxy=*) PROXY="${1#--proxy=}"; PROXY_SET=1; shift ;;
         --only)
             [ $# -ge 2 ] || { echo "--only needs a value" >&2; exit 2; }
-            ONLY="$2"; shift 2 ;;
-        --only=*) ONLY="${1#--only=}"; shift ;;
+            ONLY="$2"; ONLY_SET=1; shift 2 ;;
+        --only=*) ONLY="${1#--only=}"; ONLY_SET=1; shift ;;
         --json) JSON=1; shift ;;
         --verbose|-v) VERBOSE=1; shift ;;
         --timeout)
@@ -85,8 +85,8 @@ while [ $# -gt 0 ]; do
         --timeout=*) TIMEOUT="${1#--timeout=}"; shift ;;
         --lang)
             [ $# -ge 2 ] || { echo "--lang needs a value" >&2; exit 2; }
-            LANG_OPT="$2"; shift 2 ;;
-        --lang=*) LANG_OPT="${1#--lang=}"; shift ;;
+            LANG_OPT="$2"; LANG_SET=1; shift 2 ;;
+        --lang=*) LANG_OPT="${1#--lang=}"; LANG_SET=1; shift ;;
         --no-color) USE_COLOR=0; shift ;;
         -h|--help) usage; exit 0 ;;
         --version) echo "UnlockCheck $VERSION"; exit 0 ;;
@@ -109,7 +109,7 @@ if ! command -v curl >/dev/null 2>&1; then
 fi
 
 # Language
-if [ -n "$LANG_OPT" ]; then
+if [ -n "${LANG_SET:-}" ]; then
     case "$LANG_OPT" in
         zh*) OUT_LANG="zh" ;;
         en*) OUT_LANG="en" ;;
@@ -124,7 +124,7 @@ fi
 
 # Selected services, normalized and validated
 SERVICES=""
-if [ -z "$ONLY" ]; then
+if [ -z "${ONLY_SET:-}" ]; then
     SERVICES="$ALL_SERVICES"
 else
     old_ifs="$IFS"; IFS=','
