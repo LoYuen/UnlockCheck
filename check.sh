@@ -11,7 +11,7 @@
 
 set -u
 
-VERSION="1.0.4"
+VERSION="1.0.5"
 UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
 # Disney+ web client credential. It ships in Disney's own web app and is the
@@ -207,6 +207,7 @@ status_label() {
         limited)       t "受限" "Limited" ;;
         unsupported)   t "地区不支持" "Unsupported region" ;;
         blocked)       t "IP 被封" "IP blocked" ;;
+        challenge)     t "需过验证" "Verification needed" ;;
         network_error) t "网络失败" "Network error" ;;
         reachable)     t "网页可达" "Reachable" ;;
         *)             t "无法判定" "Unknown" ;;
@@ -216,7 +217,7 @@ status_label() {
 status_color() {
     case "$1" in
         unlocked) printf '%s' "$C_GREEN" ;;
-        limited|reachable) printf '%s' "$C_YELLOW" ;;
+        limited|reachable|challenge) printf '%s' "$C_YELLOW" ;;
         unsupported|blocked) printf '%s' "$C_RED" ;;
         *) printf '%s' "$C_GREY" ;;
     esac
@@ -519,6 +520,12 @@ check_youtube() {
         region=$(extract_first "$FETCH_BODY" '"countryCode":"([A-Z][A-Z])"')
     fi
     if contains "$FETCH_BODY" 'Premium is not available in your country|not available in your country'; then
+        # The page falls back to GL=US when it cannot place the IP, yet
+        # still says Premium is unavailable. US has Premium, so that
+        # region is a default, not a detection; show the exit region.
+        if [ "$region" = "US" ] && [ -n "$EXIT_REGION" ] && [ "$EXIT_REGION" != "US" ]; then
+            region="$EXIT_REGION"
+        fi
         set_result unsupported "$region" \
             "$(t "该地区没有 YouTube Premium" "YouTube Premium is not offered in this region")" \
             "$evidence not-available"
@@ -543,8 +550,8 @@ check_prime() {
         return
     fi
     if contains "$FETCH_BODY" 'unauthorized AI agent|automated access to Amazon'; then
-        set_result blocked "" \
-            "$(t "被 Amazon 风控拦截" "Stopped by Amazon bot protection")" \
+        set_result challenge "" \
+            "$(t "被 Amazon 风控拦截，浏览器里可能能用" "Stopped by Amazon bot protection; may work in a browser")" \
             "$evidence bot-protection"
         return
     fi
@@ -621,8 +628,8 @@ check_chatgpt() {
         return
     fi
     if [ "$web_code" = "403" ] || contains "$web_body" 'just a moment|attention required'; then
-        set_result blocked "$region" \
-            "$(t "被 Cloudflare 风控拦截" "Stopped by a Cloudflare challenge")" "$evidence"
+        set_result challenge "$region" \
+            "$(t "被 Cloudflare 风控拦截，浏览器里可能能用" "Stopped by a Cloudflare challenge; may work in a browser")" "$evidence"
         return
     fi
     if [ "$web_code" = "200" ]; then
@@ -730,8 +737,8 @@ check_claude() {
             return ;;
     esac
     if [ "$code" = "403" ] || contains "$FETCH_BODY" 'just a moment|attention required'; then
-        set_result blocked "$EXIT_REGION" \
-            "$(t "被风控拦截，无法确认地区" "Stopped by a challenge, region unconfirmed")" \
+        set_result challenge "$EXIT_REGION" \
+            "$(t "被风控拦截，过验证后可能能用" "Stopped by a challenge; may work after verification")" \
             "$evidence"
         return
     fi
@@ -868,7 +875,7 @@ verbose_evidence() { # service status region evidence
                 t "该地区没有 Premium" "Premium not offered in this region"
             fi ;;
         prime:unlocked)    t "片库地区 $region" "Catalog region $region" ;;
-        prime:blocked)
+        prime:challenge|prime:blocked)
             case "$evidence" in
                 *bot-protection*) t "Amazon 风控拦截" "Stopped by Amazon bot protection" ;;
                 *) t "Prime Video 返回 403" "Prime Video returned 403" ;;
@@ -877,13 +884,13 @@ verbose_evidence() { # service status region evidence
         chatgpt:unlocked)  t "网页可用，地区 $region" "Web entry works, region $region" ;;
         chatgpt:limited)   t "网页可用，App 入口受限" "Web works, app entry restricted" ;;
         chatgpt:unsupported) t "OpenAI 不支持该地区" "OpenAI does not support this region" ;;
-        chatgpt:blocked)   t "风控拦截" "Stopped by a challenge" ;;
+        chatgpt:challenge) t "风控拦截，过验证后可能能用" "Stopped by a challenge; may work after verification" ;;
         gemini:unlocked)   t "首页正常，地区 $region" "Normal homepage, region $region" ;;
         gemini:unsupported) t "地区 $region 不支持" "Region $region not supported" ;;
         gemini:blocked)    t "Gemini 返回 403" "Gemini returned 403" ;;
         claude:unlocked)   t "首页正常" "Homepage loads normally" ;;
         claude:unsupported) t "跳转地区不支持页" "Redirected to unavailable-region page" ;;
-        claude:blocked)    t "首页返回 403" "Homepage returned 403" ;;
+        claude:challenge)  t "首页被风控拦截，过验证后可能能用" "Homepage challenged; may work after verification" ;;
         muse:reachable)    t "地区 $region 已上线，网页可达" "Region $region launched, site loads" ;;
         muse:unsupported)  t "地区 $region 未上线" "Region $region not launched" ;;
         *:network_error)   t "连不上服务" "Could not reach the service" ;;
@@ -933,7 +940,7 @@ print_table() { # family
                         suffix=" ($(t "风控拦截" "challenge"))" ;;
                 esac
                 ;;
-            unlocked|unsupported)
+            unlocked|unsupported|challenge)
                 [ -n "$region" ] && suffix=" ($region)"
                 ;;
         esac

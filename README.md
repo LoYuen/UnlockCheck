@@ -24,7 +24,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/LoYuen/UnlockCheck/main/chec
 输出示例：
 
 ```text
-UnlockCheck 1.0.4  流媒体与 AI 解锁检测
+UnlockCheck 1.0.5  流媒体与 AI 解锁检测
 
 IPv4  出口 203.0.113.10 (US)
   Netflix          已解锁 (US)
@@ -33,7 +33,7 @@ IPv4  出口 203.0.113.10 (US)
   Prime Video      已解锁 (US)
   ChatGPT          已解锁 (US)
   Gemini           已解锁 (US)
-  Claude           IP 被封 (风控拦截)
+  Claude           需过验证 (US)
   Muse             网页可达 (US，实验性)
 ```
 
@@ -90,7 +90,8 @@ bash check.sh --lang zh
 | 已解锁 | 多个探针一致确认可用，括号里是服务识别的地区 |
 | 受限 | 能用但不完整，如 Netflix 仅自制剧、ChatGPT 仅网页 |
 | 地区不支持 | 服务明确表示该地区没有这项服务 |
-| IP 被封 | 服务或风控明确拒绝了这个 IP |
+| IP 被封 | 服务明确拒绝了这个 IP |
+| 需过验证 | 被风控拦在验证页，脚本无法确认；浏览器里过验证后可能能用 |
 | 网络失败 | 连不上服务，和解锁无关，先查网络 |
 | 无法判定 | 探针互相矛盾或页面结构变了，这次结果不要信 |
 | 网页可达 | 仅 Muse：出口地区已上线且网页能打开，实验性 |
