@@ -24,7 +24,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/LoYuen/UnlockCheck/main/chec
 输出示例：
 
 ```text
-UnlockCheck 1.0.5  流媒体与 AI 解锁检测
+UnlockCheck 1.0.6  流媒体与 AI 解锁检测
 
 IPv4  出口 203.0.113.10 (US)
   Netflix          已解锁 (US)
@@ -125,7 +125,7 @@ bash check.sh --lang zh
 bash tests/test.sh
 ```
 
-测试用假 curl 喂预置响应，不需要网络，覆盖每个服务的全部判定分支。
+测试用假 curl 喂预置响应，不需要网络，覆盖每个服务的主要判定分支。
 
 ## License
 

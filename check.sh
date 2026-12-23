@@ -11,7 +11,7 @@
 
 set -u
 
-VERSION="1.0.5"
+VERSION="1.0.6"
 UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
 # Disney+ web client credential. It ships in Disney's own web app and is the
@@ -71,8 +71,8 @@ while [ $# -gt 0 ]; do
         -6) FAMILY="6"; shift ;;
         --proxy)
             [ $# -ge 2 ] || { echo "--proxy needs a value" >&2; exit 2; }
-            PROXY="$2"; shift 2 ;;
-        --proxy=*) PROXY="${1#--proxy=}"; shift ;;
+            PROXY="$2"; PROXY_SET=1; shift 2 ;;
+        --proxy=*) PROXY="${1#--proxy=}"; PROXY_SET=1; shift ;;
         --only)
             [ $# -ge 2 ] || { echo "--only needs a value" >&2; exit 2; }
             ONLY="$2"; shift 2 ;;
@@ -100,6 +100,9 @@ esac
 if [ "$TIMEOUT" -lt 3 ] || [ "$TIMEOUT" -gt 60 ]; then
     echo "--timeout must be between 3 and 60" >&2; exit 2
 fi
+case "$RETRY_DELAY" in
+    ''|*[!0-9]*) RETRY_DELAY=1 ;;
+esac
 
 if ! command -v curl >/dev/null 2>&1; then
     echo "curl is required but not found" >&2; exit 1
@@ -128,6 +131,7 @@ else
     for item in $ONLY; do
         IFS="$old_ifs"
         item=$(printf '%s' "$item" | tr -d ' \t' | tr 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' 'abcdefghijklmnopqrstuvwxyz')
+        if [ -z "$item" ]; then IFS=','; continue; fi
         case "$item" in
             netflix) svc="netflix" ;;
             disney|disneyplus|disney+) svc="disney" ;;
@@ -146,6 +150,12 @@ else
         IFS=','
     done
     IFS="$old_ifs"
+    if [ -z "$SERVICES" ]; then
+        echo "--only needs at least one service" >&2; exit 2
+    fi
+fi
+if [ -n "${PROXY_SET:-}" ] && [ -z "$PROXY" ]; then
+    echo "--proxy needs a value" >&2; exit 2
 fi
 
 # Colors
@@ -378,7 +388,8 @@ check_netflix() {
             "$(t "连不上 Netflix" "Could not reach Netflix")" "$evidence"
         return
     fi
-    if [ "$s1" = "unavailable" ] && [ "$s2" = "unavailable" ]; then
+    if { [ "$s1" = "unavailable" ] || [ "$s1" = "blocked" ]; } \
+        && { [ "$s2" = "unavailable" ] || [ "$s2" = "blocked" ]; }; then
         # Both licensed titles are missing. The original decides between
         # "originals only" and "Netflix not available here at all".
         netflix_title 80018499
@@ -457,6 +468,11 @@ check_disney() {
     fetch disney-token POST "https://disney.api.edge.bamgrid.com/token" \
         "$form" "application/x-www-form-urlencoded" "Bearer $DISNEY_CLIENT_AUTH"
     evidence="$evidence; token HTTP $FETCH_CODE"
+    if [ "$FETCH_EXIT" -ne 0 ] || [ "$FETCH_CODE" = "000" ]; then
+        set_result network_error "" \
+            "$(t "连不上 Disney+ 令牌接口" "Could not reach the Disney+ token endpoint")" "$evidence"
+        return
+    fi
     if contains_fixed "$FETCH_BODY" 'forbidden-location'; then
         if [ "$home_preview" -eq 1 ]; then
             set_result unsupported "$locale_region" \
@@ -532,7 +548,7 @@ check_youtube() {
         return
     fi
     if contains "$FETCH_BODY" 'ad-free|background play'; then
-        set_result unlocked "$region" \
+        set_result unlocked "${region:-$EXIT_REGION}" \
             "$(t "Premium 页面正常展示" "Premium page is offered")" "$evidence"
         return
     fi
@@ -550,7 +566,7 @@ check_prime() {
         return
     fi
     if contains "$FETCH_BODY" 'unauthorized AI agent|automated access to Amazon'; then
-        set_result challenge "" \
+        set_result challenge "$EXIT_REGION" \
             "$(t "被 Amazon 风控拦截，浏览器里可能能用" "Stopped by Amazon bot protection; may work in a browser")" \
             "$evidence bot-protection"
         return
@@ -572,8 +588,8 @@ check_prime() {
         return
     fi
     if [ "$FETCH_CODE" = "403" ]; then
-        set_result blocked "" \
-            "$(t "Prime Video 返回 403" "Prime Video returned 403")" "$evidence"
+        set_result challenge "$EXIT_REGION" \
+            "$(t "被 Prime Video 风控拦截，浏览器里可能能用" "Stopped by Prime Video bot protection; may work in a browser")" "$evidence"
         return
     fi
     set_result unknown "" \
@@ -615,6 +631,11 @@ check_chatgpt() {
     if contains "$TMPDIR_WORK/chatgpt-ios.body" 'cf_details.*[(][12][)]|disallowed ISP'; then
         isp_block=1
     fi
+    if [ "$web_code" = "403" ] || contains "$web_body" 'just a moment|attention required'; then
+        set_result challenge "$region" \
+            "$(t "被 Cloudflare 风控拦截，浏览器里可能能用" "Stopped by a Cloudflare challenge; may work in a browser")" "$evidence"
+        return
+    fi
     if contains_fixed "$TMPDIR_WORK/chatgpt-ios.body" 'blocked_why_headline'; then
         if [ "$web_code" = "200" ]; then
             set_result limited "$region" \
@@ -625,11 +646,6 @@ check_chatgpt() {
                 "$(t "OpenAI 拒绝了这个 IP" "OpenAI rejected this IP")" \
                 "$evidence app-blocked"
         fi
-        return
-    fi
-    if [ "$web_code" = "403" ] || contains "$web_body" 'just a moment|attention required'; then
-        set_result challenge "$region" \
-            "$(t "被 Cloudflare 风控拦截，浏览器里可能能用" "Stopped by a Cloudflare challenge; may work in a browser")" "$evidence"
         return
     fi
     if [ "$web_code" = "200" ]; then
@@ -677,8 +693,8 @@ check_gemini() {
         return
     fi
     if [ "$FETCH_CODE" = "403" ]; then
-        set_result blocked "$region3" \
-            "$(t "Gemini 返回 403" "Gemini returned 403")" "$evidence"
+        set_result challenge "${region3:-$EXIT_REGION}" \
+            "$(t "被 Google 风控拦截，浏览器里可能能用" "Stopped by Google bot protection; may work in a browser")" "$evidence"
         return
     fi
     case "$region3" in
@@ -776,7 +792,11 @@ check_muse() {
     case " $MUSE_REGIONS " in
         *" $EXIT_REGION "*) launched=1 ;;
     esac
-    if [ "$launched" -eq 1 ] && [ "$code" = "200" ]; then
+    if [ "$launched" -eq 1 ] && { [ "$code" = "403" ] || contains "$FETCH_BODY" 'just a moment|attention required'; }; then
+        set_result challenge "$EXIT_REGION" \
+            "$(t "出口地区已上线，但被风控拦截（实验性）" "Exit region has launched but the site challenged this IP (experimental)")" \
+            "$evidence launch-list"
+    elif [ "$launched" -eq 1 ] && [ "$code" = "200" ]; then
         set_result reachable "$EXIT_REGION" \
             "$(t "出口地区已上线，网页可达；账号地区仍以登录为准（实验性）" "Exit region has launched and the site loads; account region still decides sign-in (experimental)")" \
             "$evidence launch-list"
@@ -887,12 +907,13 @@ verbose_evidence() { # service status region evidence
         chatgpt:challenge) t "风控拦截，过验证后可能能用" "Stopped by a challenge; may work after verification" ;;
         gemini:unlocked)   t "首页正常，地区 $region" "Normal homepage, region $region" ;;
         gemini:unsupported) t "地区 $region 不支持" "Region $region not supported" ;;
-        gemini:blocked)    t "Gemini 返回 403" "Gemini returned 403" ;;
+        gemini:challenge)  t "被 Google 风控拦截，过验证后可能能用" "Stopped by Google bot protection; may work after verification" ;;
         claude:unlocked)   t "首页正常" "Homepage loads normally" ;;
         claude:unsupported) t "跳转地区不支持页" "Redirected to unavailable-region page" ;;
         claude:challenge)  t "首页被风控拦截，过验证后可能能用" "Homepage challenged; may work after verification" ;;
         muse:reachable)    t "地区 $region 已上线，网页可达" "Region $region launched, site loads" ;;
         muse:unsupported)  t "地区 $region 未上线" "Region $region not launched" ;;
+        muse:challenge)    t "地区 $region 已上线，网页被风控拦截" "Region $region launched, site challenged this IP" ;;
         *:network_error)   t "连不上服务" "Could not reach the service" ;;
         *:unknown)         t "探针结果不一致" "Probes disagree" ;;
         *)                 printf '%s' "$evidence" ;;
@@ -920,7 +941,7 @@ print_table() { # family
         color=$(status_color "$status")
         label=$(status_label "$status")
         # One short line per service. Detail only where it adds information:
-        # limited and unknown always, blocked only for a challenge.
+        # Detail only where it adds information: limited and unknown.
         suffix=""
         case "$status" in
             reachable)
